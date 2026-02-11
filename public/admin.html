@@ -1,0 +1,207 @@
+<!DOCTYPE html>
+<html lang="es">
+
+<head>
+    <meta charset="UTF-8">
+    <title>Panel de Admin</title>
+    <link rel="stylesheet" href="css/estilos.css">
+</head>
+
+<body>
+    <button onclick="cerrarSesion()" style="position: absolute; top: 10px; right: 10px;">Cerrar Sesión</button>
+
+    <div class="panel">
+        <h2>🔐 Panel de Administrador</h2>
+
+        <div id="dashboard" class="resultado">
+            <h3>Dashboard de PDFs:</h3>
+            <div class="stat-cards">
+                <div class="stat-card" onclick="filtrarPorStatus('')">Total: <span id="totalCount">0</span></div>
+                <div class="stat-card" onclick="filtrarPorStatus('uploaded')">Subidos: <span id="uploadedCount">0</span></div>
+                <div class="stat-card" onclick="filtrarPorStatus('verified')">Verificados: <span id="verifiedCount">0</span></div>
+                <div class="stat-card" onclick="filtrarPorStatus('altered')">Alterados: <span id="alteredCount">0</span></div>
+            </div>
+        </div>
+
+        <div id="usuarios" class="resultado">
+            <h3>Usuarios Registrados:</h3>
+            <div id="listaUsuarios"></div>
+        </div>
+
+        <div id="pdfs" class="resultado">
+            <h3>Todos los PDFs:</h3>
+            <input type="text" id="searchPDF" placeholder="Buscar PDF por nombre o usuario..." oninput="filtrarPDFs()">
+            <div id="listaPDFs"></div>
+        </div>
+    </div>
+
+    <script>
+        const token = localStorage.getItem("token");
+
+        if (!token || token !== "admin") {
+            window.location.href = "login.html";
+        }
+
+        let allPDFs = [];
+
+        function cargarDatos() {
+            // Cargar usuarios
+            fetch("/graphql", {
+                method: "POST",
+                headers: {
+                    "Content-Type": "application/json",
+                    "token": token
+                },
+                body: JSON.stringify({
+                    query: `
+          query {
+            listarUsuarios {
+              usuario
+              password
+              intentos
+              bloqueado
+            }
+          }
+        `
+                })
+            })
+                .then(res => res.json())
+                .then(data => {
+                    const usuarios = data.data.listarUsuarios;
+                    const lista = document.getElementById("listaUsuarios");
+                    lista.innerHTML = "";
+                    usuarios.forEach(user => {
+                        const item = document.createElement("div");
+                        item.innerHTML = `
+                            <p><strong>${user.usuario}</strong> - Intentos: ${user.intentos} - Bloqueado: ${user.bloqueado}</p>
+                            <button onclick="ocultarCarpeta('${user.usuario}')">Ocultar Carpeta</button>
+                            <button onclick="mostrarCarpeta('${user.usuario}')">Mostrar Carpeta</button>
+                        `;
+                        lista.appendChild(item);
+                    });
+                });
+
+            // Cargar PDFs
+            fetch("/graphql", {
+                method: "POST",
+                headers: {
+                    "Content-Type": "application/json",
+                    "token": token
+                },
+                body: JSON.stringify({
+                    query: `
+          query {
+            listarTodosPDFs {
+              usuario
+              nombre
+              hash
+              fecha
+              tamano
+              status
+            }
+          }
+        `
+                })
+            })
+                .then(res => res.json())
+                .then(data => {
+                    allPDFs = data.data.listarTodosPDFs;
+                    actualizarDashboard();
+                    mostrarPDFs(allPDFs);
+                });
+        }
+
+        function actualizarDashboard() {
+            const total = allPDFs.length;
+            const uploaded = allPDFs.filter(pdf => pdf.status === 'uploaded').length;
+            const verified = allPDFs.filter(pdf => pdf.status === 'verified').length;
+            const altered = allPDFs.filter(pdf => pdf.status === 'altered').length;
+
+            document.getElementById("totalCount").innerText = total;
+            document.getElementById("uploadedCount").innerText = uploaded;
+            document.getElementById("verifiedCount").innerText = verified;
+            document.getElementById("alteredCount").innerText = altered;
+        }
+
+        function mostrarPDFs(pdfs) {
+            const lista = document.getElementById("listaPDFs");
+            lista.innerHTML = "";
+            pdfs.forEach(pdf => {
+                const item = document.createElement("div");
+                item.innerHTML = `
+                    <p><strong>${pdf.nombre}</strong> - Usuario: ${pdf.usuario} - Fecha: ${pdf.fecha} - Tamaño: ${pdf.tamano} bytes - Status: ${pdf.status}</p>
+                `;
+                lista.appendChild(item);
+            });
+        }
+
+        function filtrarPorStatus(status) {
+            let filtered = allPDFs;
+            if (status) {
+                filtered = allPDFs.filter(pdf => pdf.status === status);
+            }
+            mostrarPDFs(filtered);
+        }
+
+        function filtrarPDFs() {
+            const searchTerm = document.getElementById("searchPDF").value.toLowerCase();
+            const filtered = allPDFs.filter(pdf =>
+                pdf.nombre.toLowerCase().includes(searchTerm) ||
+                pdf.usuario.toLowerCase().includes(searchTerm)
+            );
+            mostrarPDFs(filtered);
+        }
+
+        function ocultarCarpeta(usuario) {
+            fetch("/graphql", {
+                method: "POST",
+                headers: {
+                    "Content-Type": "application/json",
+                    "token": token
+                },
+                body: JSON.stringify({
+                    query: `
+          mutation {
+            ocultarCarpeta(usuario: "${usuario}")
+          }
+        `
+                })
+            })
+                .then(res => res.json())
+                .then(data => {
+                    alert(data.data.ocultarCarpeta);
+                });
+        }
+
+        function mostrarCarpeta(usuario) {
+            fetch("/graphql", {
+                method: "POST",
+                headers: {
+                    "Content-Type": "application/json",
+                    "token": token
+                },
+                body: JSON.stringify({
+                    query: `
+          mutation {
+            mostrarCarpeta(usuario: "${usuario}")
+          }
+        `
+                })
+            })
+                .then(res => res.json())
+                .then(data => {
+                    alert(data.data.mostrarCarpeta);
+                });
+        }
+
+        function cerrarSesion() {
+            localStorage.removeItem("token");
+            window.location.href = "login.html";
+        }
+
+        window.onload = cargarDatos;
+    </script>
+
+</body>
+
+</html>

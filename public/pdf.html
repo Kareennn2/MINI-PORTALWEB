@@ -1,0 +1,289 @@
+<!DOCTYPE html>
+<html lang="es">
+
+<head>
+    <meta charset="UTF-8">
+    <title>Verificación de PDF</title>
+    <link rel="stylesheet" href="css/estilos.css">
+</head>
+
+<body>
+    <button onclick="cerrarSesion()" style="position: absolute; top: 10px; right: 10px;">Cerrar Sesión</button>
+
+    <div class="panel">
+        <h2>📄 PDF Original</h2>
+        <input type="file" id="archivoOriginal" accept=".pdf">
+        <p class="ayuda">
+            📌 Solo se permiten archivos PDF <b>NO mayores a 1MB</b>
+        </p>
+        <button onclick="procesar('archivoOriginal','resultadoOriginal')">Subir Original</button>
+
+        <div id="resultadoOriginal" class="resultado">
+            <p class="hash"></p>
+            <p class="mensaje"></p>
+        </div>
+    </div>
+
+    <div class="panel">
+        <h2>🔍 Verificar PDF</h2>
+        <input type="text" id="nombreVerificar" placeholder="Nombre del PDF a verificar">
+        <input type="file" id="archivoVerificar" accept=".pdf" style="margin-top: 10px;">
+        <p class="ayuda" style="font-size: 12px; margin-top: 5px;">
+            📌 Opcional: Sube una versión modificada para verificar si está alterada
+        </p>
+        <button onclick="verificarPDF()">Verificar</button>
+
+        <div id="resultadoVerificar" class="resultado">
+            <p class="hash"></p>
+            <p class="mensaje"></p>
+        </div>
+    </div>
+
+    <div class="panel">
+        <h2>📁 Directorio de PDFs</h2>
+        <input type="text" id="searchPDF" placeholder="Buscar PDF por nombre..." oninput="filtrarPDFs()">
+        <div id="directorio"></div>
+    </div>
+    <script>
+        const token = localStorage.getItem("token");
+
+        if (!token) {
+            window.location.href = "login.html";
+        }
+
+        function procesar(inputId, resultadoId) {
+            const file = document.getElementById(inputId).files[0];
+            const contenedor = document.getElementById(resultadoId);
+            const hashP = contenedor.querySelector(".hash");
+            const mensajeP = contenedor.querySelector(".mensaje");
+
+            if (!file || file.size > 1024 * 1024) {
+                mensajeP.innerText = "❌ PDF inválido o mayor a 1MB";
+                mensajeP.className = "mensaje error";
+                return;
+            }
+
+            const reader = new FileReader();
+            reader.onload = () => {
+                const base64 = reader.result.split(",")[1];
+
+                if (inputId === "archivoOriginal") {
+                    // Subir PDF
+                    fetch("/graphql", {
+                        method: "POST",
+                        headers: {
+                            "Content-Type": "application/json",
+                            "token": token
+                        },
+                        body: JSON.stringify({
+                            query: `
+              mutation {
+                subirPDF(
+                  nombre: "${file.name}",
+                  contenido: "${base64}"
+                )
+              }
+            `
+                        })
+                    })
+                        .then(res => res.json())
+                        .then(data => {
+                            const msg = data.data.subirPDF;
+                            mensajeP.innerText = msg;
+                            mensajeP.className = msg.includes("correctamente") ? "mensaje exito" : "mensaje error";
+                            cargarDirectorio(); // Actualizar directorio después de subir
+                        });
+                } else {
+                    // Verificar PDF
+                    fetch("/graphql", {
+                        method: "POST",
+                        headers: {
+                            "Content-Type": "application/json",
+                            "token": token
+                        },
+                        body: JSON.stringify({
+                            query: `
+              mutation {
+                verificarPDF(nombre: "${file.name}") {
+                  mensaje
+                  hash
+                }
+              }
+            `
+                        })
+                    })
+                        .then(res => res.json())
+                        .then(data => {
+                            const r = data.data.verificarPDF;
+
+                            hashP.innerText = "🔐 HASH: " + r.hash;
+                            mensajeP.innerText = r.mensaje;
+
+                            mensajeP.className = r.mensaje.includes("NO")
+                                ? "mensaje exito"
+                                : "mensaje error";
+                        });
+                }
+            };
+
+            reader.readAsDataURL(file);
+        }
+
+        // Cargar lista de PDFs al cargar la página
+        window.onload = () => {
+            cargarDirectorio();
+        };
+
+        function cargarDirectorio() {
+            fetch("/graphql", {
+                method: "POST",
+                headers: {
+                    "Content-Type": "application/json",
+                    "token": token
+                },
+                body: JSON.stringify({
+                    query: `
+          query {
+            listarPDFs {
+              nombre
+              hash
+              fecha
+              tamano
+            }
+          }
+        `
+                })
+            })
+                .then(res => res.json())
+                .then(data => {
+                    const pdfs = data.data.listarPDFs;
+                    const directorio = document.getElementById("directorio");
+                    directorio.innerHTML = "<h3>Mis PDFs:</h3>";
+                    pdfs.forEach(pdf => {
+                        const item = document.createElement("div");
+                        item.innerHTML = `
+                            <p><strong>${pdf.nombre}</strong> - ${pdf.fecha} - ${pdf.tamano} bytes</p>
+                            <button onclick="descargar('${pdf.nombre}')">Descargar</button>
+                        `;
+                        directorio.appendChild(item);
+                    });
+                });
+        }
+
+        function descargar(nombre) {
+            fetch("/graphql", {
+                method: "POST",
+                headers: {
+                    "Content-Type": "application/json",
+                    "token": token
+                },
+                body: JSON.stringify({
+                    query: `
+          mutation {
+            descargarPDF(nombre: "${nombre}") {
+              mensaje
+              contenido
+            }
+          }
+        `
+                })
+            })
+                .then(res => res.json())
+                .then(data => {
+                    const result = data.data.descargarPDF;
+                    if (result.contenido) {
+                        const link = document.createElement("a");
+                        link.href = "data:application/pdf;base64," + result.contenido;
+                        link.download = nombre;
+                        link.click();
+                    } else {
+                        alert(result.mensaje);
+                    }
+                });
+        }
+
+        function verificarPDF() {
+            const nombre = document.getElementById("nombreVerificar").value;
+            const archivo = document.getElementById("archivoVerificar").files[0];
+            const contenedor = document.getElementById("resultadoVerificar");
+            const hashP = contenedor.querySelector(".hash");
+            const mensajeP = contenedor.querySelector(".mensaje");
+
+            if (!nombre) {
+                mensajeP.innerText = "❌ Ingresa el nombre del PDF";
+                mensajeP.className = "mensaje error";
+                return;
+            }
+
+            let query = `mutation { verificarPDF(nombre: "${nombre}") { mensaje hash } }`;
+
+            if (archivo) {
+                if (archivo.size > 1024 * 1024) {
+                    mensajeP.innerText = "❌ El archivo supera 1MB";
+                    mensajeP.className = "mensaje error";
+                    return;
+                }
+
+                const reader = new FileReader();
+                reader.onload = () => {
+                    const base64 = reader.result.split(",")[1];
+                    query = `mutation { verificarPDF(nombre: "${nombre}", contenido: "${base64}") { mensaje hash } }`;
+
+                    fetch("/graphql", {
+                        method: "POST",
+                        headers: {
+                            "Content-Type": "application/json",
+                            "token": token
+                        },
+                        body: JSON.stringify({ query })
+                    })
+                        .then(res => res.json())
+                        .then(data => {
+                            const r = data.data.verificarPDF;
+                            hashP.innerText = r.hash ? "🔐 HASH: " + r.hash : "";
+                            mensajeP.innerText = r.mensaje;
+                            mensajeP.className = r.mensaje.includes("NO ALTERADO") ? "mensaje exito" : "mensaje error";
+                        });
+                };
+                reader.readAsDataURL(archivo);
+            } else {
+                fetch("/graphql", {
+                    method: "POST",
+                    headers: {
+                        "Content-Type": "application/json",
+                        "token": token
+                    },
+                    body: JSON.stringify({ query })
+                })
+                    .then(res => res.json())
+                    .then(data => {
+                        const r = data.data.verificarPDF;
+                        hashP.innerText = r.hash ? "🔐 HASH: " + r.hash : "";
+                        mensajeP.innerText = r.mensaje;
+                        mensajeP.className = r.mensaje.includes("NO ALTERADO") ? "mensaje exito" : "mensaje error";
+                    });
+            }
+        }
+
+        function filtrarPDFs() {
+            const searchTerm = document.getElementById("searchPDF").value.toLowerCase();
+            const pdfs = document.querySelectorAll("#directorio > div");
+            pdfs.forEach(pdf => {
+                const text = pdf.textContent.toLowerCase();
+                if (text.includes(searchTerm)) {
+                    pdf.style.display = "";
+                } else {
+                    pdf.style.display = "none";
+                }
+            });
+        }
+
+        function cerrarSesion() {
+            localStorage.removeItem("token");
+            window.location.href = "login.html";
+        }
+    </script>
+
+</body>
+
+</html>

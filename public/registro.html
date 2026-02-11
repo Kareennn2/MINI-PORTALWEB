@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html>
+
+<head>
+    <title>Registro</title>
+    <link rel="stylesheet" href="css/estilos.css">
+</head>
+
+<body>
+
+    <div class="panel">
+        <h2>Crear cuenta</h2>
+
+        <input id="usuario" type="text" placeholder="Usuario">
+        <input id="password" type="password" placeholder="Contraseña">
+        <small style="display:block; margin-bottom:15px; color:#555; font-size:13px;">
+            La contraseña debe tener mínimo 8 caracteres, una mayúscula, una minúscula,
+            un número y un carácter especial.
+        </small>
+
+
+        <button onclick="registrar()">Registrarse</button>
+
+        <div id="mensaje" class="mensaje"></div>
+
+        <div class="link">
+            <a href="login.html">Ya tengo cuenta</a>
+        </div>
+    </div>
+
+
+    <script>
+        function registrar() {
+            const user = usuario.value;
+            const pass = password.value;
+            const mensaje = document.getElementById("mensaje");
+
+            // Expresión regular de seguridad
+            const regex = /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[!@#$%^&*]).{8,}$/;
+
+            if (!regex.test(pass)) {
+                mensaje.className = "mensaje error";
+                mensaje.innerText =
+                    " La contraseña debe tener mínimo 8 caracteres, una mayúscula, una minúscula, un número y un carácter especial.";
+                return;
+            }
+
+            fetch("/graphql", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                    query: `
+        mutation {
+          registrarUsuario(
+            usuario: "${user}",
+            password: "${pass}"
+          )
+        }
+      `
+                })
+            })
+                .then(res => res.json())
+                .then(data => {
+                    mensaje.className = "mensaje";
+                    mensaje.innerText = data.data.registrarUsuario;
+
+                    if (data.data.registrarUsuario.includes("correctamente")) {
+                        mensaje.classList.add("exito");
+                        setTimeout(() => {
+                            window.location.href = "login.html";
+                        }, 1500);
+                    } else {
+                        mensaje.classList.add("error");
+                    }
+                });
+        }
+    </script>
+
+
+</body>
+
+</html>

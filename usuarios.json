@@ -1,0 +1,28 @@
+{
+  "admin": {
+    "password": "$2a$10$EIX8Z1J7sKnz5fBv4QwZke6QbLx9P8O7kZqKp9K8YJr9yFvF5Xl1y",
+    "intentos": 1
+  },
+  "Karen": {
+    "password": "$2b$10$qox5azMqdbLwXjoBZuLxoOKtAYpzC9NL9iRLySjKxwujsWBKaRPO2",
+    "intentos": 3,
+    "bloqueado": true
+  },
+  "Julieth": {
+    "password": "$2b$10$JxjQmOybzLKe89Q3TFF7guvVUlVk8XVksEQ7jyl2rnGf335Canm8.",
+    "intentos": 0,
+    "bloqueado": true,
+    "token": "35187235f62736b77a45ada740a51e33"
+  },
+  "Karen Perez": {
+    "password": "$2b$10$7J.S.6b.MaRNAE863zHSNeMH9n4Ipb3W0ZJ87w6iAOS.kZ14sQcfe",
+    "intentos": 0,
+    "bloqueado": false,
+    "token": "aa7eb57d15b9037fd907426a5fd253cd"
+  },
+  "testuser": {
+    "password": "$2b$10$3J1ZiR343Dpz1P/fNo91nOdJB4LoOocOX.DlpZ.NGrTcUC08Fz.Ni",
+    "intentos": 0,
+    "bloqueado": false
+  }
+}

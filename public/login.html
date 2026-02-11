@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html>
+
+<head>
+    <title>Login</title>
+    <link rel="stylesheet" href="css/estilos.css">
+</head>
+
+<body>
+
+    <div class="panel">
+        <h2>Iniciar sesión</h2>
+
+        <input id="usuario" placeholder="Usuario">*
+        <input id="password" type="password" placeholder="Contraseña">
+        <small style="display:block; margin-bottom:15px; color:#666; font-size:13px;">
+            Usa la contraseña con la que te registraste (mín. 8 caracteres).
+        </small>
+
+        <label>
+            <input type="checkbox" id="isAdmin"> Login como Admin
+        </label>
+
+        <button onclick="login()">Ingresar</button>
+
+        <div id="mensaje" class="mensaje"></div>
+
+        <div class="link">
+            <a href="registro.html">Crear cuenta</a>
+            <br>
+            <a href="admin.html">Panel Admin</a>
+        </div>
+    </div>
+
+    <script>
+        function login() {
+            const isAdmin = document.getElementById("isAdmin").checked;
+            const query = isAdmin ? `
+        query {
+          adminLogin(password: "${password.value}") {
+            mensaje
+            token
+          }
+        }
+      ` : `
+        query {
+          login(
+            usuario: "${usuario.value}",
+            password: "${password.value}"
+          ) {
+            mensaje
+            token
+          }
+        }
+      `;
+
+            fetch("/graphql", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ query })
+            })
+                .then(res => {
+                    if (!res.ok) {
+                        throw new Error(`HTTP error! status: ${res.status}`);
+                    }
+                    return res.json();
+                })
+                .then(data => {
+                    console.log("Response data:", data);
+                    if (data.errors) {
+                        console.error("GraphQL errors:", data.errors);
+                        document.getElementById("mensaje").innerText = "Error en la consulta: " + data.errors[0].message;
+                        return;
+                    }
+                    const result = isAdmin ? data.data.adminLogin : data.data.login;
+                    const div = document.getElementById("mensaje");
+
+                    div.innerText = result.mensaje;
+                    div.className = "mensaje";
+
+                    if (
+                        result.mensaje.includes("incorrecta") ||
+                        result.mensaje.includes("Sistema bloqueado")
+                    ) {
+                        div.classList.add("error");
+                    }
+
+                    if (result.mensaje.includes("Login exitoso") || result.mensaje.includes("Admin login exitoso")) {
+                        div.classList.add("exito");
+                        localStorage.setItem("token", result.token);
+                        setTimeout(() => {
+                            window.location.href = isAdmin ? "admin.html" : "pdf.html";
+                        }, 1200);
+                    }
+                })
+                .catch(error => {
+                    console.error("Fetch error:", error);
+                    document.getElementById("mensaje").innerText = "Error de conexión: " + error.message;
+                });
+        }
+    </script>
+
+</body>
+
+</html>
